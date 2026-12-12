@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -355,20 +356,17 @@ def update_user_for_admin(user_id: UUID, payload: AdminUpdateUserRequest, reques
 
 @router.delete("/admin/users/{user_id}", response_model=AdminDeleteUserResponse)
 def delete_user_for_admin(user_id: UUID, request: Request, db: Session = Depends(get_db)):
-    """Hard delete — every child table already cascades at the DB level
-    (check-ins, readings, recommendations, core personality, narrative,
-    gamification, journal entries, subscription, password reset OTPs —
-    confirmed by reading every model, see plan doc §4). Reports
-    linked_bracelet_user_id back so the caller (bracelet-management-
-    backend) can clean up its own AurenAccountLink row — that one can't
-    cascade, it lives in a different database entirely."""
+    """Delete the Auren account and return the Gio ID for link cleanup."""
     _require_service_key(request)
-    user = db.get(User, user_id)
-    if user is None:
+    # Let PostgreSQL cascade the account delete in one statement. The ORM
+    # would delete the core personality while recommendations still reference it.
+    deleted_user = db.execute(
+        delete(User).where(User.id == user_id).returning(User.linked_bracelet_user_id)
+    ).one_or_none()
+    if deleted_user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Auren account not found.")
 
-    bracelet_user_id = user.linked_bracelet_user_id
-    db.delete(user)
+    bracelet_user_id = deleted_user.linked_bracelet_user_id
     db.commit()
     return AdminDeleteUserResponse(
         deleted=True,

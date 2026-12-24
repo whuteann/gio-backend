@@ -45,7 +45,12 @@ from app.services import languages
 from app.services.phone_case_colours import matching_cases
 from app.services.content import COLOURS
 
-_client = AsyncOpenAI(api_key=settings.openai_api_key)
+async def _parse_recommendation(**kwargs):
+    # The synchronous recommendation builder starts a fresh event loop per call.
+    # Close the HTTP pool on that loop before asyncio.run tears it down.
+    async with AsyncOpenAI(api_key=settings.openai_api_key) as client:
+        return await client.responses.parse(**kwargs)
+
 
 # A devoted-letter-writer persona — someone who puts another person's
 # feelings into words the way a trusted scribe writes on their behalf, so
@@ -177,7 +182,7 @@ async def generate_phone_case_recommendation(*, narrative_prompt: str, colour_ke
     if not keyed:
         return []
     schema, _ = _build_schema({}, {}, keyed)
-    response = await _client.responses.parse(
+    response = await _parse_recommendation(
         model=settings.openai_model,
         input=[{"role": "system", "content": _SYSTEM_MESSAGE},
                {"role": "user", "content": narrative_prompt + "\n" + _case_prompt(keyed, colour_key)}],
@@ -286,7 +291,7 @@ fragment or a summary of the picks above.
 """
 
     schema, secondary_field_by_type = _build_schema(feature_keyed, secondary_keyed_by_type, case_keyed)
-    response = await _client.responses.parse(
+    response = await _parse_recommendation(
         model=settings.openai_model,
         input=[
             {"role": "system", "content": _SYSTEM_MESSAGE},

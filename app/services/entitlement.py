@@ -23,7 +23,8 @@ def is_premium_active(sub: Subscription) -> bool:
     if sub.plan != "PREMIUM":
         return False
     if sub.status in ("ACTIVE", "PENDING"):
-        return True
+        end = sub.expires_at or sub.renews_at
+        return end is None or end > now
     if sub.status == "CANCELLED" and sub.expires_at and sub.expires_at > now:
         return True
     return False

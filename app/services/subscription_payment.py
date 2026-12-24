@@ -59,6 +59,20 @@ def _bypass_checkout(db: Session, user: User, billing_cycle: str, amount: Decima
     return payment
 
 
+def _invoice_expired(payment: SubscriptionPayment) -> bool:
+    expiry = (payment.provider_data or {}).get("expiry_date")
+    # Older invoices may only have the original creation time.
+    deadline = payment.created_at + timedelta(hours=24)
+    if isinstance(expiry, str):
+        try:
+            parsed = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+            if parsed.tzinfo:
+                deadline = parsed
+        except ValueError:
+            pass
+    return deadline <= datetime.now(timezone.utc)
+
+
 def checkout(db: Session, user: User, billing_cycle: str) -> SubscriptionPayment:
     if billing_cycle not in PREMIUM_PRICING:
         raise HTTPException(status_code=400, detail="Invalid billing_cycle — must be MONTHLY or YEARLY")
@@ -83,10 +97,13 @@ def checkout(db: Session, user: User, billing_cycle: str) -> SubscriptionPayment
         .order_by(SubscriptionPayment.created_at.desc())
         .first()
     )
-    if existing and existing.billing_cycle == billing_cycle and _money(existing.amount) == amount:
-        return existing
     if existing:
-        existing.status = "FAILED"
+        if _invoice_expired(existing):
+            existing.status = "EXPIRED"
+        elif existing.billing_cycle == billing_cycle and _money(existing.amount) == amount and existing.invoice_url:
+            return existing
+        else:
+            existing.status = "FAILED"
 
     reference_no = f"GIO-SUB-{uuid.uuid4()}"
     description = f"Auren Premium — {billing_cycle.title()} subscription"
@@ -168,9 +185,9 @@ def handle_xendit_webhook(db: Session, payload: dict[str, Any], callback_token: 
     if not xendit_invoice_id:
         raise HTTPException(status_code=400, detail="Missing invoice id in webhook")
 
-    payment = db.query(SubscriptionPayment).filter_by(xendit_invoice_id=xendit_invoice_id).first()
+    payment = db.query(SubscriptionPayment).filter_by(xendit_invoice_id=xendit_invoice_id).with_for_update().first()
     if not payment and external_id:
-        payment = db.query(SubscriptionPayment).filter_by(reference_no=external_id).first()
+        payment = db.query(SubscriptionPayment).filter_by(reference_no=external_id).with_for_update().first()
     if not payment:
         raise HTTPException(status_code=404, detail="Subscription payment record not found")
 
@@ -206,7 +223,7 @@ def handle_xendit_webhook(db: Session, payload: dict[str, Any], callback_token: 
         return {"status": "ok", "payment_id": str(payment.id)}
 
     if xendit_status == "EXPIRED":
-        payment.status = "FAILED"
+        payment.status = "EXPIRED"
         db.commit()
         return {"status": "ok", "payment_id": str(payment.id)}
 

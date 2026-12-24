@@ -72,7 +72,7 @@ class AIColourTests(unittest.IsolatedAsyncioTestCase):
             data.update(feature_pick={"product_key": "F01", "material_tag": "Jade", **reasons()},
                         primary_case_pick={"case_key": "C01", **reasons()})
             return SimpleNamespace(output_parsed=schema(**data))
-        with patch.object(ai._client.responses, "parse", new=AsyncMock(side_effect=respond)):
+        with patch.object(ai, "_parse_recommendation", new=AsyncMock(side_effect=respond)):
             result = await ai.generate_recommendation(narrative_prompt="Pressure", focus_label="Releasing pressure",
                 material_affinity="Jade", stone_candidates_by_type={"Jade": [{"id": "stone", "name": "Jade"}]},
                 phone_case_candidates=[candidate("ocean", "blue-only-design"), candidate()], colour_key="forest")
@@ -81,7 +81,7 @@ class AIColourTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_match_skips_model(self):
         from app.services import ai_recommendation as ai
-        with patch.object(ai._client.responses, "parse", new=AsyncMock()) as model:
+        with patch.object(ai, "_parse_recommendation", new=AsyncMock()) as model:
             picks = await ai.generate_phone_case_recommendation(
                 narrative_prompt="Low energy", colour_key="scarlet", phone_case_candidates=[candidate()])
         self.assertEqual(picks, [])
@@ -100,7 +100,7 @@ class AIColourTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Trees symbolise steady growth", prompt)
             self.assertNotIn("blue-only-design", prompt)
             return SimpleNamespace(output_parsed=schema(primary_case_pick={"case_key": "C01", **reasons()}))
-        with patch.object(ai._client.responses, "parse", new=AsyncMock(side_effect=respond)):
+        with patch.object(ai, "_parse_recommendation", new=AsyncMock(side_effect=respond)):
             result = await ai.generate_phone_case_recommendation(narrative_prompt="Pressure is high",
                 colour_key="forest", phone_case_candidates=[candidate("ocean", "blue-only-design"), candidate()])
         self.assertEqual([p["id"] for p in result], ["green"])

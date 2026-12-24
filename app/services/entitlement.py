@@ -1,4 +1,4 @@
-"""Plan-gating rules â€” a Python port of gio-member-app/lib/entitlement.ts.
+"""Plan-gating rules — a Python port of gio-member-app/lib/entitlement.ts.
 
 Enforced server-side here (unlike the original frontend-only mock), since
 that's the whole point of moving this logic into a real backend.
@@ -6,7 +6,6 @@ that's the whole point of moving this logic into a real backend.
 
 import uuid
 from datetime import datetime, timedelta, timezone
-
 from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
@@ -50,7 +49,7 @@ def check_in_history_cutoff(sub: Subscription) -> datetime | None:
 
 
 def inner_reading_weekly_count(db: Session, user_id: uuid.UUID) -> int:
-    """COMPLETED InnerReading rows in the last 7 days â€” a rolling window,
+    """COMPLETED InnerReading rows in the last 7 days — a rolling window,
     same style as check_in_history_cutoff, not a Mon-Sun calendar week."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=7)
     return (

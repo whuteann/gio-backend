@@ -20,6 +20,7 @@ from app.core.link_token import (
 from app.core.security import create_access_token, create_refresh_token, verify_password
 from app.dependencies import get_current_user, get_db
 from app.models.user import Subscription, User
+from app.services.entitlement import subscription_status
 from app.schemas.account_link import (
     AdminCreateUserRequest,
     AdminDeleteUserResponse,
@@ -78,6 +79,8 @@ def authenticate(payload: AuthenticateRequest, db: Session = Depends(get_db)):
         PURPOSE_VERIFY_AUREN, auren_user_id=str(user.id), phone_number=user.phone_number
     )
     plan = user.subscription.plan if user.subscription else None
+    if user.subscription and subscription_status(user.subscription) == "EXPIRED":
+        plan = "FREE"
     return AuthenticateResponse(verify_auren_token=token, display_name=user.display_name, plan=plan)
 
 
@@ -263,7 +266,7 @@ def _to_admin_item(u: User) -> AdminUserListItem:
         linked_bracelet_user_id=u.linked_bracelet_user_id,
         last_login_at=u.last_login_at,
         plan=u.subscription.plan if u.subscription else None,
-        subscription_status=u.subscription.status if u.subscription else None,
+        subscription_status=subscription_status(u.subscription) if u.subscription else None,
         renews_at=u.subscription.renews_at if u.subscription else None,
         trial_ends_at=u.subscription.trial_ends_at if u.subscription else None,
         check_in_count_today=u.check_in_count_today,

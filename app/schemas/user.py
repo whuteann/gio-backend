@@ -1,7 +1,9 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_serializer
+
+from app.services.entitlement import subscription_status
 
 
 class SubscriptionOut(BaseModel):
@@ -14,6 +16,10 @@ class SubscriptionOut(BaseModel):
     expires_at: datetime | None
     cancelled_at: datetime | None
     trial_ends_at: datetime | None
+
+    @field_serializer("status")
+    def serialize_status(self, value: str) -> str:
+        return subscription_status(self)
 
 
 class UserOut(BaseModel):
